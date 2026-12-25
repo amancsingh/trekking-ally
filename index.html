@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trekking Ally</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --brand-green: #1e4d3a;
+        }
+        .map-box { height: 350px; border-radius: 12px; z-index: 10; width: 100%; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        .bg-brand { background-color: var(--brand-green); }
+        .text-brand { color: var(--brand-green); }
+        .border-brand { border-color: var(--brand-green); }
+        
+        .hero-gradient {
+            background: linear-gradient(180deg, var(--brand-green) 0%, #2d5a47 100%);
+        }
+    </style>
+</head>
+<body class="bg-[#f8f9fa] text-slate-800 font-sans">
+
+    <!-- Auth -->
+    <div id="auth-screen" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center p-6">
+        <div class="flex items-center gap-2 mb-2">
+             <svg class="w-8 h-8 text-brand" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 19h20L12 2zm0 4.5L18.5 17h-13L12 6.5z"/></svg>
+             <h1 class="text-3xl font-bold text-brand">Trekking Ally</h1>
+        </div>
+        <p class="text-slate-500 mb-8 text-center">Navigate the Open Wild</p>
+        <div class="w-full max-w-sm space-y-4">
+            <input id="auth-email" type="email" placeholder="Email" class="w-full p-4 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-brand">
+            <input id="auth-pass" type="password" placeholder="Password" class="w-full p-4 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-brand">
+            <button type="button" onclick="handleLogin()" class="w-full bg-brand text-white py-4 rounded-xl font-bold hover:opacity-90 transition-opacity">Login</button>
+            <button type="button" onclick="handleSignup()" class="w-full border border-brand text-brand py-4 rounded-xl font-bold hover:bg-slate-50 transition-colors">Sign Up</button>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <nav class="bg-brand text-white py-4 px-6 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="switchTab('home')">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 19h20L12 2zm0 4.5L18.5 17h-13L12 6.5z"/></svg>
+                <span class="font-bold text-xl tracking-tight">Trekking Ally</span>
+            </div>
+            <div class="flex items-center gap-6">
+                <button type="button" onclick="switchTab('history')" class="text-sm font-medium hover:text-slate-200">History</button>
+                <button type="button" onclick="switchTab('report')" class="text-sm font-medium hover:text-slate-200 flex items-center gap-1">
+                    <span class="opacity-70 text-lg">⚠️</span> Hazards
+                </button>
+                <div class="h-4 w-px bg-white/20"></div>
+                <div class="flex items-center gap-3">
+                    <span class="text-sm opacity-90 hidden sm:inline">Hi, user</span>
+                    <button type="button" onclick="logout()" class="p-1 hover:bg-white/10 rounded">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header id="home-hero" class="hero-gradient text-white pt-12 pb-20 px-6">
+        <div class="max-w-7xl mx-auto">
+            <h1 class="text-4xl font-bold mb-2">Discover Trails</h1>
+            <p class="text-slate-200 mb-8 font-light">Explore and plan your next adventure</p>
+            
+            <div class="relative max-w-md">
+                <input type="text" oninput="filterTrails(this.value)" placeholder="Search trails by name..." 
+                    class="w-full p-4 pl-6 pr-12 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 text-white placeholder:text-white/60 outline-none focus:bg-white focus:text-slate-800 focus:placeholder:text-slate-400 transition-all shadow-xl">
+                <span class="absolute right-4 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none">🔍</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-6 -mt-10">
+        
+        <!-- Home / Explore -->
+        <section id="home" class="tab-content active">
+            <div id="trail-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                <!-- Trail cards will be injected here -->
+            </div>
+        </section>
+
+        <!-- Trek Details -->
+        <section id="trek-details" class="tab-content space-y-6 pt-4">
+            <button type="button" onclick="switchTab('home')" class="text-brand font-bold flex items-center gap-2 hover:translate-x-[-4px] transition-transform">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                Back to Trails
+            </button>
+            <div class="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100 space-y-6">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div>
+                        <h2 id="detail-name" class="text-4xl font-extrabold tracking-tight text-slate-900">--</h2>
+                        <p id="detail-meta" class="text-slate-500 mt-1 flex items-center gap-4"></p>
+                    </div>
+                    <button type="button" onclick="switchTab('tracking')" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all">Track Live GPS</button>
+                </div>
+                
+                <div id="detail-map" class="map-box border border-slate-100 bg-slate-50 shadow-inner overflow-hidden"></div>
+
+                <div class="grid lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-1 space-y-6">
+                        <div class="bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                            <h3 class="font-bold text-lg mb-4 text-slate-800">Customize Your Trek</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Season</label>
+                                    <select id="plan-season" class="w-full p-3 border border-slate-200 rounded-xl text-sm mt-1 bg-white">
+                                        <option value="summer">Summer</option><option value="monsoon">Monsoon</option><option value="winter">Winter</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Fitness</label>
+                                    <select id="plan-fitness" class="w-full p-3 border border-slate-200 rounded-xl text-sm mt-1 bg-white">
+                                        <option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Group Size (Max 20)</label>
+                                    <input id="plan-group" type="number" value="1" min="1" max="20" class="w-full p-3 border border-slate-200 rounded-xl mt-1 text-sm bg-white">
+                                </div>
+                                <button type="button" onclick="generatePlan()" class="w-full bg-brand text-white py-4 rounded-xl font-bold shadow-md hover:opacity-90 transition-opacity">Calculate Plan</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="plan-result" class="hidden lg:col-span-2 bg-green-50/50 p-8 rounded-[2rem] border border-green-100 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                        <div class="flex justify-between items-center">
+                            <h4 class="font-bold text-2xl text-brand">Optimized Trek Profile</h4>
+                            <span id="res-diff" class="bg-brand/10 text-brand px-4 py-1 rounded-full text-xs font-black uppercase tracking-widest">--</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                                <p class="text-[10px] uppercase text-slate-400 font-black mb-1">Estimated Time</p>
+                                <p id="res-time" class="font-bold text-xl text-slate-800">--</p>
+                            </div>
+                            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+                                <p class="text-[10px] uppercase text-slate-400 font-black mb-1">Total Water Hydration</p>
+                                <p id="res-water" class="font-bold text-xl text-slate-800">--</p>
+                            </div>
+                        </div>
+                        <div class="space-y-4 pt-2">
+                            <div class="flex gap-4 p-4 bg-white rounded-xl border border-slate-50">
+                                <span class="text-xl">🍎</span>
+                                <div><p class="text-[10px] font-black uppercase text-slate-400">Food Suggestion</p><p id="res-food" class="text-sm text-slate-700">--</p></div>
+                            </div>
+                            <div class="flex gap-4 p-4 bg-white rounded-xl border border-slate-50">
+                                <span class="text-xl">👟</span>
+                                <div><p class="text-[10px] font-black uppercase text-slate-400">Gear & Clothing</p><p id="res-clothing" class="text-sm text-slate-700">--</p></div>
+                            </div>
+                            <div class="flex gap-4 p-4 bg-white rounded-xl border border-slate-50">
+                                <span class="text-xl">🛑</span>
+                                <div><p class="text-[10px] font-black uppercase text-slate-400">Resting Strategy</p><p id="res-rest" class="text-sm text-slate-700">--</p></div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="downloadPDF()" class="w-full bg-slate-900 text-white py-4 rounded-xl text-sm font-bold shadow-lg hover:bg-black transition-colors">Download PDF Itinerary</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tracking -->
+        <section id="tracking" class="tab-content space-y-6">
+            <h2 class="text-3xl font-bold text-slate-900">Live GPS Tracking</h2>
+            <div class="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+                <div id="tracking-map" class="map-box mb-6 bg-slate-50 border border-slate-200"></div>
+                <button type="button" onclick="updateLiveLocation()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold text-lg shadow-xl shadow-blue-100 hover:bg-blue-700 transition-all">Refresh My Current Location</button>
+            </div>
+        </section>
+
+        <!-- Hazard Report -->
+        <section id="report" class="tab-content space-y-6">
+            <div class="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-100 space-y-6 max-w-3xl mx-auto">
+                <div>
+                    <h2 class="text-3xl font-extrabold text-slate-900">Report Trail Hazard</h2>
+                    <p class="text-slate-500 mt-1">Tag a location on the map to alert the community.</p>
+                </div>
+                
+                <div id="report-map" class="map-box bg-slate-50 border-2 border-dashed border-slate-200"></div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Latitude</label>
+                        <input id="haz-lat" type="number" step="any" class="w-full p-3 border border-slate-200 rounded-xl text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Longitude</label>
+                        <input id="haz-lng" type="number" step="any" class="w-full p-3 border border-slate-200 rounded-xl text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-red-500 outline-none">
+                    </div>
+                </div>
+                
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Affected Trail</label>
+                        <select id="haz-trail" class="w-full p-3 border border-slate-200 rounded-xl text-sm bg-white"></select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Category</label>
+                        <select id="haz-cat" class="w-full p-3 border border-slate-200 rounded-xl text-sm bg-white">
+                            <option>Wildlife Spotted</option><option>Forest Fire</option><option>Land Slide</option><option>Flooding</option><option>Other</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Observation Details</label>
+                    <textarea id="haz-desc" placeholder="Provide details like severity, size, or time..." class="w-full p-4 border border-slate-200 rounded-2xl h-32 text-sm outline-none focus:ring-2 focus:ring-red-500"></textarea>
+                </div>
+                
+                <div class="flex flex-col sm:flex-row gap-4">
+                    <button type="button" onclick="gpsForReport()" class="flex-1 bg-slate-100 text-slate-700 py-4 rounded-xl font-bold hover:bg-slate-200 transition-colors">Use My GPS</button>
+                    <button type="button" onclick="submitHazard()" class="flex-1 bg-red-600 text-white py-4 rounded-xl font-bold shadow-lg shadow-red-100 hover:bg-red-700 transition-all">Submit Alert</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- History -->
+        <section id="history" class="tab-content space-y-10">
+            <div>
+                <h2 class="text-3xl font-bold text-slate-900 mb-6">Activity Dashboard</h2>
+                
+                <div class="space-y-6">
+                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em] border-b pb-2">Your Planned Expeditions</h3>
+                    <div id="history-treks" class="grid sm:grid-cols-2 gap-4"></div>
+                </div>
+            </div>
+
+            <div class="space-y-6">
+                <h3 class="text-xs font-black text-slate-400 uppercase tracking-[0.2em] border-b pb-2">Community Hazards Reported</h3>
+                <div id="history-hazards" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api/v1';
+        let maps = { detail: null, track: null, report: null };
+        let markers = { trek: null, user: null, picker: null };
+        let allTrails = [];
+        let activePlan = null;
+
+        async function handleLogin() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-pass').value;
+            const res = await fetch(`${API_BASE}/auth/login`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if(data.token) {
+                localStorage.setItem('trek_token', data.token);
+                document.getElementById('auth-screen').style.display = 'none';
+                loadTrails();
+            } else alert(data.error);
+        }
+
+        async function handleSignup() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-pass').value;
+            const res = await fetch(`${API_BASE}/auth/signup`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ email, password })
+            });
+            if(res.ok) alert("Account created! Login."); else alert("Error creating account.");
+        }
+
+        function logout() { localStorage.removeItem('trek_token'); location.reload(); }
+
+        function switchTab(id) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            
+            // Toggle hero visibility
+            const hero = document.getElementById('home-hero');
+            if(id === 'home') hero.classList.remove('hidden');
+            else hero.classList.add('hidden');
+
+            if(id === 'history') loadHistory();
+            if(id === 'tracking') initTrackingMap();
+            if(id === 'report') initReportMap();
+            
+            setTimeout(() => { Object.values(maps).forEach(m => { if(m) { m.invalidateSize(); } }); }, 100);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function loadTrails() {
+            const res = await fetch(`${API_BASE}/trails`);
+            allTrails = await res.json();
+            renderTrails(allTrails);
+            
+            const sel = document.getElementById('haz-trail');
+            sel.innerHTML = '<option value="">Off-Trail</option>' + allTrails.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+        }
+
+        function renderTrails(list) {
+            const container = document.getElementById('trail-list');
+            
+            // Real specific mapping for treks in screenshot
+            const specificImages = {
+                'Kothaligad Fort Trek': {
+                    img: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=800&q=80',
+                    diff: 'Moderate', color: 'bg-orange-500'
+                },
+                'Harishchandragad via Nalichi Vaat': {
+                    img: 'https://images.unsplash.com/photo-1605649487212-47bdab064df7?auto=format&fit=crop&w=800&q=80',
+                    diff: 'Hard', color: 'bg-red-600'
+                },
+                'Lohagad Fort Trek': {
+                    img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=800&q=80',
+                    diff: 'Easy', color: 'bg-green-500'
+                }
+            };
+
+            const fallbacks = [
+                'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80',
+                'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=80'
+            ];
+
+            container.innerHTML = list.map((t, idx) => {
+                const specific = specificImages[t.name];
+                const imgUrl = specific ? specific.img : fallbacks[idx % fallbacks.length];
+                const difficulty = specific ? specific.diff : 'Moderate';
+                const diffColor = specific ? specific.color : 'bg-brand/40';
+                
+                return `
+                <div onclick="openTrek('${t.id}')" class="bg-white rounded-[1.5rem] overflow-hidden shadow-sm border border-slate-100 flex flex-col cursor-pointer group hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+                    <div class="h-48 w-full bg-slate-800 relative overflow-hidden">
+                        <img src="${imgUrl}" alt="${t.name}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 opacity-90 group-hover:opacity-100">
+                        <!-- Simulated Photo Overlay -->
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent"></div>
+                        <div class="absolute bottom-4 left-4">
+                             <span class="${diffColor} backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full border border-white/30">${difficulty}</span>
+                        </div>
+                    </div>
+                    <div class="p-6 flex flex-col flex-1">
+                        <h4 class="font-bold text-xl text-slate-800 group-hover:text-brand transition-colors">${t.name}</h4>
+                        <p class="text-sm text-slate-500 mt-2 line-clamp-2 leading-relaxed">Discover the breathtaking beauty and challenging heights of this historic trail in the Sahyadri range.</p>
+                        
+                        <div class="mt-auto pt-6 flex items-center justify-between text-slate-400 font-medium text-xs">
+                            <div class="flex items-center gap-4">
+                                <span class="flex items-center gap-1.5"><span class="text-base">📍</span> ${t.base_distance_km} km</span>
+                                <span class="flex items-center gap-1.5"><span class="text-base">📈</span> ${t.base_elevation_gain_m} m</span>
+                            </div>
+                            <span class="text-brand opacity-0 group-hover:opacity-100 transition-opacity">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        function filterTrails(query) {
+            const filtered = allTrails.filter(t => t.name.toLowerCase().includes(query.toLowerCase()));
+            renderTrails(filtered);
+        }
+
+        async function openTrek(id) {
+            const trail = allTrails.find(t => t.id === id);
+            document.getElementById('detail-name').innerText = trail.name;
+            document.getElementById('detail-meta').innerHTML = `
+                <span class="flex items-center gap-1">📍 <strong>${trail.base_distance_km} km</strong> Length</span>
+                <span class="opacity-20">|</span>
+                <span class="flex items-center gap-1">📈 <strong>${trail.base_elevation_gain_m} m</strong> Gain</span>
+            `;
+            document.getElementById('plan-result').classList.add('hidden');
+            switchTab('trek-details');
+
+            setTimeout(() => {
+                if(!trail.latitude || !trail.longitude) {
+                    document.getElementById('detail-map').innerHTML = '<div class="flex flex-col items-center justify-center h-full text-slate-400"><span class="text-3xl mb-2">🗺️</span><p class="text-sm">Geodata unavailable for this trail.</p></div>';
+                    return;
+                }
+                if(maps.detail) { maps.detail.remove(); maps.detail = null; markers.trek = null; }
+                maps.detail = L.map('detail-map', {zoomControl: false}).setView([trail.latitude, trail.longitude], 14);
+                L.control.zoom({ position: 'bottomright' }).addTo(maps.detail);
+                
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap'
+                }).addTo(maps.detail);
+
+                markers.trek = L.marker([trail.latitude, trail.longitude], {
+                    icon: L.icon({
+                        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png',
+                        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                        iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+                    })
+                }).addTo(maps.detail).bindTooltip(trail.name).openTooltip();
+
+                syncGlobalHazards(maps.detail);
+                maps.detail.invalidateSize();
+            }, 300);
+        }
+
+        async function generatePlan() {
+            const trail = allTrails.find(t => t.name === document.getElementById('detail-name').innerText);
+            const res = await fetch(`${API_BASE}/treks/plan`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('trek_token')}`},
+                body: JSON.stringify({
+                    trail_id: trail.id,
+                    season: document.getElementById('plan-season').value,
+                    fitness_level: document.getElementById('plan-fitness').value,
+                    group_size: document.getElementById('plan-group').value
+                })
+            });
+            activePlan = await res.json();
+            document.getElementById('plan-result').classList.remove('hidden');
+            document.getElementById('res-diff').innerText = activePlan.difficulty_level;
+            document.getElementById('res-time').innerText = activePlan.estimated_time_hours + " Hours";
+            document.getElementById('res-water').innerText = activePlan.hydration_recommendation_liters + " L";
+            document.getElementById('res-food').innerText = activePlan.food_recommendation;
+            document.getElementById('res-clothing').innerText = activePlan.clothing_recommendation;
+            document.getElementById('res-rest').innerText = activePlan.rest_strategy;
+        }
+
+        function downloadPDF() {
+            if(!activePlan) return;
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(22); doc.text(`Trek Profile: ${activePlan.trail_name}`, 15, 20);
+            doc.setFontSize(12);
+            doc.text(`Group Size: ${activePlan.group_size}`, 15, 35);
+            doc.text(`Est. Duration: ${activePlan.estimated_time_hours} Hours`, 15, 45);
+            doc.text(`Difficulty: ${activePlan.difficulty_level}`, 15, 55);
+            doc.text(`Hydration: ${activePlan.hydration_recommendation_liters} Liters (Total for group)`, 15, 65);
+            doc.text(`Gear: ${activePlan.clothing_recommendation}`, 15, 75);
+            doc.text(`Food: ${activePlan.food_recommendation}`, 15, 85);
+            doc.text(`Strategy: ${activePlan.rest_strategy}`, 15, 95);
+            doc.save(`Plan_${activePlan.trail_name.replace(/\s+/g, '_')}.pdf`);
+        }
+
+        async function syncGlobalHazards(mapObj) {
+            const res = await fetch(`${API_BASE}/hazards/all`);
+            const hazards = await res.json();
+            hazards.forEach(h => {
+                const marker = L.circleMarker([h.latitude, h.longitude], {
+                    color: '#ef4444', 
+                    fillColor: '#ef4444',
+                    radius: 8, 
+                    fillOpacity: 0.6,
+                    weight: 2
+                }).addTo(mapObj);
+                
+                marker.bindPopup(`
+                    <div class="p-2 space-y-1">
+                        <div class="flex items-center gap-1 mb-1">
+                            <span class="text-red-600 font-black text-[10px] uppercase tracking-tighter">Hazard Alert</span>
+                        </div>
+                        <b class="text-slate-900 block">${h.hazard_category}</b>
+                        <p class="text-xs text-slate-500">${h.description}</p>
+                        <div class="pt-2 border-t mt-2 text-[9px] text-slate-400 font-medium">Reported: ${new Date(h.created_at).toLocaleString()}</div>
+                    </div>
+                `, { className: 'custom-hazard-popup' });
+                marker.on('mouseover', function() { this.openPopup(); });
+            });
+        }
+
+        function initTrackingMap() {
+            if(!maps.track) {
+                maps.track = L.map('tracking-map', { zoomControl: false }).setView([18.52, 73.85], 12);
+                L.control.zoom({ position: 'bottomright' }).addTo(maps.track);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap'
+                }).addTo(maps.track);
+            }
+            updateLiveLocation();
+            maps.track.eachLayer(layer => { if(layer instanceof L.CircleMarker) maps.track.removeLayer(layer); });
+            syncGlobalHazards(maps.track);
+        }
+
+        function updateLiveLocation() {
+            navigator.geolocation.getCurrentPosition(p => {
+                const { latitude: lat, longitude: lng } = p.coords;
+                maps.track.setView([lat, lng], 15);
+                if(markers.user) maps.track.removeLayer(markers.user);
+                markers.user = L.marker([lat, lng]).addTo(maps.track).bindPopup("<b>You are here</b>").openPopup();
+                maps.track.invalidateSize();
+            }, () => alert("GPS access denied."));
+        }
+
+        function initReportMap() {
+            if(!maps.report) {
+                maps.report = L.map('report-map', { zoomControl: false }).setView([18.52, 73.85], 11);
+                L.control.zoom({ position: 'bottomright' }).addTo(maps.report);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap'
+                }).addTo(maps.report);
+                maps.report.on('click', e => {
+                    document.getElementById('haz-lat').value = e.latlng.lat.toFixed(6);
+                    document.getElementById('haz-lng').value = e.latlng.lng.toFixed(6);
+                    if(markers.picker) maps.report.removeLayer(markers.picker);
+                    markers.picker = L.marker(e.latlng, {
+                        icon: L.icon({
+                            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
+                            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                            iconSize: [25, 41], iconAnchor: [12, 41], shadowSize: [41, 41]
+                        })
+                    }).addTo(maps.report);
+                });
+            }
+            maps.report.eachLayer(layer => { if(layer instanceof L.CircleMarker) maps.report.removeLayer(layer); });
+            syncGlobalHazards(maps.report);
+            setTimeout(() => maps.report.invalidateSize(), 150);
+        }
+
+        function gpsForReport() {
+            navigator.geolocation.getCurrentPosition(p => {
+                const lat = p.coords.latitude; const lng = p.coords.longitude;
+                document.getElementById('haz-lat').value = lat.toFixed(6);
+                document.getElementById('haz-lng').value = lng.toFixed(6);
+                maps.report.setView([lat, lng], 14);
+                if(markers.picker) maps.report.removeLayer(markers.picker);
+                markers.picker = L.marker([lat, lng]).addTo(maps.report);
+            });
+        }
+
+        async function submitHazard() {
+            const lat = document.getElementById('haz-lat').value;
+            const lng = document.getElementById('haz-lng').value;
+            if(!lat || !lng) return alert("Pick a location on the map first.");
+            
+            const res = await fetch(`${API_BASE}/hazards`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('trek_token')}`},
+                body: JSON.stringify({
+                    trail_id: document.getElementById('haz-trail').value || null,
+                    latitude: lat, longitude: lng,
+                    hazard_category: document.getElementById('haz-cat').value,
+                    description: document.getElementById('haz-desc').value
+                })
+            });
+            if(res.ok) {
+                alert("Hazard Reported Successfully!");
+                document.getElementById('haz-lat').value = '';
+                document.getElementById('haz-lng').value = '';
+                document.getElementById('haz-desc').value = '';
+                if(markers.picker) { maps.report.removeLayer(markers.picker); markers.picker = null; }
+                [maps.report, maps.detail, maps.track].filter(Boolean).forEach(m => {
+                    m.eachLayer(layer => { if(layer instanceof L.CircleMarker) m.removeLayer(layer); });
+                    syncGlobalHazards(m);
+                });
+            } else {
+                alert("Failed to report hazard. Please try again.");
+            }
+        }
+
+        async function loadHistory() {
+            const res = await fetch(`${API_BASE}/user/history`, {
+                headers: {'Authorization': `Bearer ${localStorage.getItem('trek_token')}`}
+            });
+            const { treks, hazards } = await res.json();
+            
+            document.getElementById('history-treks').innerHTML = treks.map(t => `
+                <div class="bg-white p-6 border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex justify-between font-bold text-slate-800">
+                        <span>${t.trail_name}</span>
+                        <span class="text-brand text-sm">${t.estimated_time_minutes}m Duration</span>
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider">${t.fitness_level}</span>
+                        <span class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider">${t.season}</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-4 font-bold uppercase tracking-widest">${new Date(t.created_at).toLocaleDateString()} • Group: ${t.group_size}</p>
+                </div>
+            `).join('') || '<p class="text-xs italic text-slate-400">No treks planned yet.</p>';
+
+            document.getElementById('history-hazards').innerHTML = hazards.map(h => `
+                <div class="bg-white p-5 border-l-4 border-red-500 rounded-xl shadow-sm">
+                    <div class="flex justify-between font-bold text-red-700 text-sm mb-1">
+                        <span>${h.hazard_category}</span>
+                        <span class="text-[10px] text-slate-300 font-medium">${new Date(h.created_at).toLocaleDateString()}</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">${h.description || 'No additional details provided.'}</p>
+                </div>
+            `).join('') || '<p class="text-xs italic text-slate-400">No hazards reported yet.</p>';
+        }
+
+        window.onload = () => { if(localStorage.getItem('trek_token')) { document.getElementById('auth-screen').style.display = 'none'; loadTrails(); } };
+    </script>
+</body>
+</html>
